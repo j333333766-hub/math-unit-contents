@@ -121,6 +121,16 @@
   .s .lg b{font-weight:800; color:#94a3b8; font-variant-numeric:tabular-nums;}
   .s .lg.ok{color:#15803d;} .s .lg.hide{color:#b45309;} .s .lg.score{color:#a16207;} .s .lg.go,.s .lg.lock{color:#b91c1c;}
   /* 칸이 작으면 덜 중요한 줄부터 숨긴다 : 최근 기록 → 활동 탭 → 마지막 정답 → 활동 띠·숫자 */
+  /* 🎨 그림판 학생 칸: 그림을 크게 */
+  .s.draw .dimg{flex:1 1 auto; min-height:2.5em; display:flex; align-items:center; justify-content:center; background:#fff;
+    border:1px solid #e2e8f0; border-radius:6px; overflow:hidden; cursor:zoom-in; margin-top:.1em; position:relative;}
+  .s.draw .dimg img{width:100%; height:100%; object-fit:contain; display:block;}
+  .s.draw .dimg.wait::after{content:"그림 받는 중…"; position:absolute; font-size:.85em; font-weight:700; color:#94a3b8;}
+  .s.draw .okl,.s.draw .log,.s.draw .bar{display:none !important;}
+  .s.draw .ft{display:none !important;}
+  .s.draw .pg{font-size:.9em;}
+  .s.draw.shared{box-shadow:0 0 0 3px #f5820b;}
+  .s.draw.shared .hd .no::after{content:" 📢"; font-size:.6em;}
   .grid.r7 .s .log{display:none;}
   .grid.r6 .s .log{display:none;}
   .grid.r5 .s .log,.grid.r5 .s .tb,.grid.r5 .s .okl{display:none;}
@@ -906,7 +916,7 @@ function paint(){
   const byNo = {};
   DATA.students.forEach((a) => { byNo[a.n] = a; okAll += a.ok; });
 
-  const list = [];
+  const list = [], drawNos = [];
   for(let i=1;i<=N;i++) list.push([i, byNo[i]]);
   DATA.students.forEach((a) => { if(a.n > N) list.push([a.n, a]); });
 
@@ -935,10 +945,13 @@ function paint(){
         '<span title="다른 탭으로 나간 횟수"' + (a.hidden >= 3 ? ' class="warn"' : '') + '>↗' + a.hidden + '</span><span title="연 콘텐츠 수">📄' + a.pageCount + '</span>'
       : '<span title="머문 시간">⏱' + mins(a.span) + '</span><span title="정답·완료">✓' + a.ok + '</span>' + (a.score != null ? '<span class="sc">🏅' + a.score + '</span>' : '') +
         '<span title="다른 탭으로 나간 횟수">↗' + a.hidden + '</span><span title="연 콘텐츠 수">📄' + a.pageCount + '</span>';
-    cells += '<div class="s ' + cls + (notHere ? " nothere" : "") + '" title="' + i + '번 · ' + tag + (pg ? " · " + esc(pg) : "") + (tabTxt ? " · " + esc(tabTxt) : "") + '">' +
+    const drawing = live && a.page === DRAW_PAGE;
+    if(drawing) drawNos.push(i);
+    cells += '<div class="s ' + cls + (notHere ? " nothere" : "") + (drawing ? " draw" + (SHAREN === i ? " shared" : "") : "") + '" title="' + i + '번 · ' + tag + (pg ? " · " + esc(pg) : "") + (tabTxt ? " · " + esc(tabTxt) : "") + '">' +
       '<div class="hd"><span class="no">' + i + '</span><span class="chip">' + tag + (extra ? ' · ' + extra : '') + '</span>' + (notHere ? '<span class="call" title="불러온 콘텐츠로 아직 오지 않았어요">📣 안 옴</span>' : '') + '</div>' +
       '<div class="pg"' + (a.page && (NAMES[a.page] || a.page === "unit4") ? ' data-p="' + esc(a.page) + '" title="눌러서 이 콘텐츠 보기"' : '') + '>' + esc(pg) + '</div>' +
-      (tabTxt ? '<div class="tb">▸ ' + esc(tabTxt) + '</div>' : '<div class="tb mut">▸ 활동 탭 기록 없음</div>') +
+      (drawing ? '<div class="dimg" data-n="' + i + '" title="눌러서 크게 보기 · 모두에게 보여 주기"></div>' :
+      (tabTxt ? '<div class="tb">▸ ' + esc(tabTxt) + '</div>' : '<div class="tb mut">▸ 활동 탭 기록 없음</div>')) +
       '<div class="okl">' + okTxt + '</div>' +
       (a.recent && a.recent.length ? '<div class="log">' + a.recent.map((e) => {
         const ic = e.k === "ok" ? "✓" : e.k === "tab" ? "▸" : e.k === "hide" ? "↗" : e.k === "show" ? "↩" : e.k === "open" ? "📄" : e.k === "score" ? "🏅" : e.k === "go" ? "📣" : e.k === "lock" ? "🔒" : e.k === "bye" ? "⏻" : "·";
@@ -960,7 +973,12 @@ function paint(){
         : DATA.running ? "아직 접속한 학생이 없습니다.<br>학생이 콘텐츠를 열면 여기에 나타납니다."
         : "수업이 시작되지 않았습니다.<br>위에서 학년·반을 고르고 <b>▶ 수업 시작</b>을 눌러 주세요. 시작한 뒤의 기록만 저장됩니다.") + '</div>';
   if(has) fitGrid(list.length);
+  /* 🎨 그림판 학생 칸에 그림 끼우기(그림 요소는 붙잡아 두고 다시 쓴다 — 1초마다 다시 그려도 깜빡이지 않게) */
+  $("wrap").querySelectorAll(".dimg").forEach((d) => d.appendChild(drawImg(Number(d.dataset.n))));
+  SNAPORDER = drawNos.slice();
   }
+  const drawOn = drawNos.length > 0;
+  if(drawOn !== DRAWON){ DRAWON = drawOn; syncSnap(); }
 
   const st = live
     ? [["#2f9e63","학습 중",on,"화면을 보고 있음(90초 이내)"],["#f5820b","다른 탭",away,"페이지는 열려 있으나 다른 탭·창을 보는 중"],["#e5484d","끊김",gone,"90초 넘게 신호 없음(창을 닫았거나 자리 비움)"],["#9aa5b8","미접속",off,"접속 기록 없음"]]
@@ -1011,7 +1029,7 @@ const STILL_MS = 60000;
 const escS = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function keepSnapOpt(){ try{ localStorage.setItem("dash.snapopt", JSON.stringify(SNAPOPT)); }catch(e){} }
 function syncSnap(){
-  const want = ((SNAPMODE || SHAREN) && CUR) ? String(CUR.ms) : null;
+  const want = ((SNAPMODE || SHAREN || DRAWON) && CUR) ? String(CUR.ms) : null;
   if(want === SNAPKEY) return;
   if(SNAPUNSUB){ SNAPUNSUB(); SNAPUNSUB = null; }
   SNAPKEY = want; SNAP = {}; SNAPBYNO = {}; SNAPDOM = null;
@@ -1026,6 +1044,7 @@ function syncSnap(){
       }
       SNAPBYNO = by;
       pushShare();
+      for(const n of Object.keys(DRAWIMG)) drawImg(Number(n));   /* 기본 화면의 그림판 칸 그림 바꾸기 */
       if(SNAPMODE && DATA) paint();
       if(SBIDX >= 0) paintBig();
     }, () => {});
@@ -1184,6 +1203,19 @@ function paintBig(){
    · 학생은 /mk/snap 을 읽지 못하므로(남의 화면 보호) 교사가 고른 한 명만 /mk/share 로 나간다.
    · 수업을 시작하거나 닫으면 지운다. */
 let SHAREN = null, SHAREON = 0, SHARESENT = "";
+/* ---------- 🎨 기본 화면(학생 칸)에서 그림판 그림 보기 (2026-12-18) ----------
+   그림판(00-drawing-board)을 연 학생이 있으면 화면 그림(/mk/snap)을 구독해 그 학생 칸 안에 크게 넣는다. */
+const DRAW_PAGE = "00-drawing-board";
+let DRAWON = false;
+const DRAWIMG = {};
+function drawImg(n){
+  let img = DRAWIMG[n];
+  if(!img){ img = DRAWIMG[n] = document.createElement("img"); img.alt = n + "번 그림"; img.draggable = false; }
+  const s = SNAPBYNO[n];
+  if(s && s.img && s.p === DRAW_PAGE){ if(img.dataset.k !== String(s.st)){ img.src = s.img; img.dataset.k = String(s.st); } img.style.visibility = ""; img.parentElement && img.parentElement.classList.remove("wait"); }
+  else { img.style.visibility = "hidden"; img.parentElement && img.parentElement.classList.add("wait"); }
+  return img;
+}
 async function pushShare(){
   if(!SHAREN || !CUR) return;
   const s = SNAPBYNO[SHAREN];
@@ -1211,6 +1243,7 @@ $("shareStop").onclick = () => stopShare();
 $("shareShow").onclick = () => { if(!SNAPMODE) setSnapMode(true); setTimeout(() => openBig(SHAREN), 300); };
 setInterval(() => { if(SBIDX >= 0) paintBig(); }, 1000);
 $("wrap").addEventListener("click", (e) => { const t = e.target.closest && e.target.closest(".sn .si"); if(t) openBig(t.parentElement.dataset.n); });
+$("wrap").addEventListener("click", (e) => { const t = e.target.closest && e.target.closest(".s .dimg"); if(t) openBig(t.dataset.n); });
 $("sbX").onclick = closeBig; $("sbPrev").onclick = () => moveBig(-1); $("sbNext").onclick = () => moveBig(1);
 $("snapBig").addEventListener("click", (e) => { if(e.target.id === "snapBig") closeBig(); });
 $("sbOpen").onclick = () => { const s = SNAPBYNO[SNAPORDER[SBIDX]]; if(s && s.p){ closeBig(); openView(s.p); } };
