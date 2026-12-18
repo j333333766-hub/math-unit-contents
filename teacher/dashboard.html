@@ -181,6 +181,14 @@
   .sn .sf b{color:var(--ink);} .sn .sf .ok{color:var(--ok);}
   .sn.fresh{box-shadow:0 0 0 2px #3e63dd55;}
   .snapmsg{display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; text-align:center; color:var(--sub); font-weight:700; line-height:1.8; font-size:14px;}
+  /* 📢 모두에게 보여 주기 */
+  .btn.share-btn{background:#fff4e5; border-color:#f5b25c; color:#8a4500; font-weight:800;}
+  .btn.share-btn.on{background:#f5820b; border-color:#f5820b; color:#fff;}
+  .sn.shared{box-shadow:0 0 0 3px #f5820b !important;}
+  .sn.shared .sh .no::after{content:" 📢";}
+  .sharebar{position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:55; display:none; align-items:center; gap:8px;
+    padding:8px 10px 8px 16px; border-radius:999px; background:#fff4e5; border:2px solid #f5820b; box-shadow:0 6px 20px rgba(0,0,0,.18); font-weight:800; color:#8a4500; white-space:nowrap;}
+  .sharebar.on{display:flex;}
   .snapbig{position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center; background:#1d2433cc; padding:18px;}
   .snapbig.on{display:flex;}
   .snapbig .bx{background:#fff; border-radius:14px; width:min(1100px,96vw); max-height:94vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 12px 40px rgba(0,0,0,.35);}
@@ -248,6 +256,7 @@
 <div class="snapbig" id="snapBig">
   <div class="bx">
     <div class="bh"><span class="no" id="sbNo"></span><span class="t" id="sbT"></span><span class="s" id="sbS"></span><span class="sp"></span>
+      <button class="btn share-btn" id="sbShare" title="이 학생의 화면(그림)을 모든 학생의 그림판에 실시간으로 보여 줍니다">📢 모두에게 보여 주기</button>
       <button class="btn" id="sbOpen" title="이 콘텐츠를 옆 창에서 열어 봅니다">👁 콘텐츠 보기</button>
       <button class="btn" id="sbPrev" title="앞 학생 (←)">◀</button><button class="btn" id="sbNext" title="다음 학생 (→)">▶</button>
       <button class="btn" id="sbX" title="닫기 (Esc)">✕</button></div>
@@ -255,6 +264,8 @@
     <div class="bf" id="sbF"></div>
   </div>
 </div>
+
+<div class="sharebar" id="shareBar"><span id="shareT"></span><button class="btn" id="shareShow">크게 보기</button><button class="btn" id="shareStop">그만 보여 주기</button></div>
 
 <div class="pv" id="pv">
   <div class="ph">
@@ -299,6 +310,7 @@ const db   = getDatabase(app);
 /* ---------- 콘텐츠 파일이름 → 보여 줄 이름 ---------- */
 const NAMES = {
   "index":                  "목차",
+  "00-drawing-board":       "그림판",
   "01-pixel-zoom":          "픽셀 돋보기",
   "02-point-line-plane":    "점·선·면 탐구실",
   "03-angle-lab":           "각도 실험실",
@@ -391,6 +403,13 @@ function listen(){
     syncSubs();
     draw();
   });
+  /* 📢 보여 주는 중인 그림 — 현황판을 새로 열어도 이어서 갱신한다 */
+  onValue(ref(db, "mk/share"), (s) => {
+    const v = s.val();
+    if(v && v.n){ if(SHAREN !== Number(v.n)){ SHAREN = Number(v.n); SHAREON = Number(v.on) || 0; SHARESENT = ""; syncSnap(); } }
+    else if(SHAREN){ SHAREN = null; SHARESENT = ""; syncSnap(); }
+    paintShareBar(); if(SBIDX >= 0) paintBig();
+  }, () => {});
   onValue(ref(db, "mk/current"), (s) => {
     const v = s.val();
     CUR = (v && v.ms) ? {ms:Number(v.ms), g:Number(v.g)||0, c:Number(v.c)||0} : null;
@@ -749,9 +768,9 @@ async function ask(fn, msg){
 let GO = null, CALLSIG = "";
 function contentHref(slug){ return slug === "index" ? "index.html" : slug === "unit4" ? "index.html?unit=4" : "contents/" + slug + ".html"; }
 function contentOptions(){
-  const keys = Object.keys(NAMES).filter(k => k !== "index");
+  const keys = Object.keys(NAMES).filter(k => k !== "index" && k !== "00-drawing-board");
   const og = (lab, ks) => '<optgroup label="' + lab + '">' + ks.map(k => '<option value="' + k + '">' + NAMES[k] + '</option>').join("") + '</optgroup>';
-  return '<optgroup label="목차"><option value="index">목차 (5단원)</option><option value="unit4">목차 (4단원)</option></optgroup>' +
+  return '<option value="00-drawing-board">🎨 그림판</option>' + '<optgroup label="목차"><option value="index">목차 (5단원)</option><option value="unit4">목차 (4단원)</option></optgroup>' +
     og("Ⅳ. 도형의 기초", keys.filter(k => /^\d/.test(k))) + og("Ⅴ. 도형의 성질", keys.filter(k => /^ch5-/.test(k)));
 }
 function paintCallbar(){
@@ -815,6 +834,7 @@ async function startClass(g, c){
   up["mk/sessions/" + ms] = {ms, g, c, end:0};
   up["mk/current"] = {ms, g, c};
   up["mk/snap"] = null;                                   /* 지난 수업 화면이 남아 있으면 지운다 */
+  up["mk/share"] = null;                                  /* 📢 보여 주던 그림도 끈다 */
   await update(ref(db), up);
 }
 async function endClass(){
@@ -823,6 +843,7 @@ async function endClass(){
   if(act) up["mk/sessions/" + act.ms + "/end"] = serverNow();
   up["mk/current"] = null;
   up["mk/snap"] = null;                                   /* 📸 수업 화면은 수업이 끝나면 남기지 않는다 */
+  up["mk/share"] = null;
   await update(ref(db), up);
 }
 async function renameSession(ms, g, c){
@@ -986,7 +1007,7 @@ const STILL_MS = 60000;
 const escS = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function keepSnapOpt(){ try{ localStorage.setItem("dash.snapopt", JSON.stringify(SNAPOPT)); }catch(e){} }
 function syncSnap(){
-  const want = (SNAPMODE && CUR) ? String(CUR.ms) : null;
+  const want = ((SNAPMODE || SHAREN) && CUR) ? String(CUR.ms) : null;
   if(want === SNAPKEY) return;
   if(SNAPUNSUB){ SNAPUNSUB(); SNAPUNSUB = null; }
   SNAPKEY = want; SNAP = {}; SNAPBYNO = {}; SNAPDOM = null;
@@ -1000,6 +1021,7 @@ function syncSnap(){
         if(!by[n] || Number(v.st) > Number(by[n].st)) by[n] = v;   /* 같은 번호가 두 기기면 최근 것 */
       }
       SNAPBYNO = by;
+      pushShare();
       if(SNAPMODE && DATA) paint();
       if(SBIDX >= 0) paintBig();
     }, () => {});
@@ -1082,7 +1104,7 @@ function paintSnaps(list, live){
     const s = r.s, a = r.a;
     const age = s ? now - Number(s.st) : 0;
     const still = s && r.st.cls === "on" && age > STILL_MS;
-    const cls = "sn " + r.st.cls + (s && age < 6000 ? " fresh" : "");
+    const cls = "sn " + r.st.cls + (s && age < 6000 ? " fresh" : "") + (SHAREN === r.i ? " shared" : "");
     if(el.className !== cls) el.className = cls;
     const pg = s ? nameOf(s.p) : (a ? a.pageName || "" : "");
     const nm = el.querySelector(".nm"); if(nm.textContent !== pg) nm.textContent = pg;
@@ -1148,7 +1170,41 @@ function paintBig(){
   $("sbF").innerHTML = s ? ((s.tab ? "활동 <b>" + escS(s.tab) + "</b><br>" : "") + (s.fb ? "마지막 안내·피드백: " + escS(s.fb) : "피드백 문구 없음"))
                          : "아직 이 학생의 화면이 오지 않았어요.";
   $("sbOpen").style.display = s && s.p ? "" : "none";
+  const sb = $("sbShare"); sb.style.display = s && s.img ? "" : "none";
+  sb.textContent = SHAREN === n ? "⏹ 그만 보여 주기" : "📢 모두에게 보여 주기";
+  sb.classList.toggle("on", SHAREN === n);
 }
+/* ---------- 📢 모두에게 보여 주기 (2026-12-18) ----------
+   고른 학생의 화면(/mk/snap 그림)을 /mk/share 에 옮겨 쓴다. 그림판(00-drawing-board)을 연 학생들이 실시간으로 듣고 띄운다.
+   · 학생이 계속 그리면 그 학생 화면이 바뀔 때마다 이 현황판이 /mk/share 를 새 그림으로 덮어쓴다(이 창을 열어 둔 동안).
+   · 학생은 /mk/snap 을 읽지 못하므로(남의 화면 보호) 교사가 고른 한 명만 /mk/share 로 나간다.
+   · 수업을 시작하거나 닫으면 지운다. */
+let SHAREN = null, SHAREON = 0, SHARESENT = "";
+async function pushShare(){
+  if(!SHAREN || !CUR) return;
+  const s = SNAPBYNO[SHAREN];
+  if(!s || !s.img || SHARESENT === String(s.st)) return;
+  SHARESENT = String(s.st);
+  try{ await set(ref(db, "mk/share"), {n:SHAREN, img:s.img, on:SHAREON, st:serverTimestamp()}); }
+  catch(err){ SHARESENT = ""; console.warn("공유 실패", err); }
+}
+async function startShare(n){
+  SHAREN = Number(n); SHAREON = Date.now(); SHARESENT = "";
+  syncSnap(); await pushShare(); paintShareBar(); if(SBIDX >= 0) paintBig(); if(SNAPMODE && DATA) paint();
+}
+async function stopShare(){
+  SHAREN = null; SHARESENT = "";
+  try{ await remove(ref(db, "mk/share")); }catch(err){}
+  syncSnap(); paintShareBar(); if(SBIDX >= 0) paintBig(); if(SNAPMODE && DATA) paint();
+}
+function paintShareBar(){
+  const on = !!SHAREN;
+  $("shareBar").classList.toggle("on", on);
+  if(on) $("shareT").textContent = "📢 " + SHAREN + "번 화면을 모두에게 보여 주는 중 (그림판을 연 학생에게 보여요)";
+}
+$("sbShare").onclick = () => { const n = SNAPORDER[SBIDX]; if(n == null) return; SHAREN === n ? stopShare() : startShare(n); };
+$("shareStop").onclick = () => stopShare();
+$("shareShow").onclick = () => { if(!SNAPMODE) setSnapMode(true); setTimeout(() => openBig(SHAREN), 300); };
 setInterval(() => { if(SBIDX >= 0) paintBig(); }, 1000);
 $("wrap").addEventListener("click", (e) => { const t = e.target.closest && e.target.closest(".sn .si"); if(t) openBig(t.parentElement.dataset.n); });
 $("sbX").onclick = closeBig; $("sbPrev").onclick = () => moveBig(-1); $("sbNext").onclick = () => moveBig(1);

@@ -378,8 +378,13 @@
      · 보내는 동안 왼쪽 아래 번호 단추 위에 작은 표시(📸)를 띄워 숨기지 않고 알린다.
      · 교사가 수업을 닫으면 /mk/snap/<수업> 이 통째로 지워진다. */
   var SNAP_MS = 5000, SNAP_W = 480, SNAP_HMAX = 340, SNAP_Q = 0.6;
+  /* 콘텐츠가 head 에서 window.MK_SNAP = {ms, w, hmax, q} 를 정하면 그 값으로 보낸다(그림판: 2초·더 크게, 2026-12-18) */
+  (function(o){ if(!o) return;
+    if(o.ms >= 1000) SNAP_MS = o.ms; if(o.w >= 200 && o.w <= 900) SNAP_W = o.w;
+    if(o.hmax >= 150 && o.hmax <= 700) SNAP_HMAX = o.hmax; if(o.q > 0.2 && o.q <= 0.9) SNAP_Q = o.q; })(window.MK_SNAP);
   var snapLast = "", snapOkAt = 0, snapBusy = false, snapPill = null, snapCv = null;
-  var snapMeta = "", snapSentAt = 0, snapActAt = 0;   /* 스스로 도는 3D 그림은 손대지 않으면 20초에 한 번만 */
+  var snapMeta = "", snapSentAt = 0, snapActAt = 0;
+  var snapSoon = 0;   /* 스스로 도는 3D 그림은 손대지 않으면 20초에 한 번만 */
   function uidOf(t){
     try{
       var p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -437,6 +442,8 @@
       x.fillStyle = "#fff"; x.fillRect(0, 0, w, h);
       x.drawImage(c, 0, 0, w, h);
       img = snapCv.toDataURL("image/jpeg", SNAP_Q);
+      /* 너무 크면(규칙: 9만 자 미만) 화질을 낮춰 다시 뜬다 */
+      for(var qq = SNAP_Q - 0.15; img && img.length > 88000 && qq >= 0.25; qq -= 0.15) img = snapCv.toDataURL("image/jpeg", qq);
     }catch(e){ return; }
     if(!img || img.length > 88000) return;
     var tab = snapText("header nav button.on, nav button.on, [data-tab].on").slice(0, 58);
@@ -801,6 +808,27 @@
       push("score", d || "", now, Number(value));
     },
     who:  function(){ return NO; },
+    /* 지금 화면을 곧바로 보낸다(그림판에서 한 획을 마쳤을 때) — 0.4초 안에 여러 번 불러도 한 번만 */
+    snapNow: function(){ clearTimeout(snapSoon); snapSoon = setTimeout(snapTick, 400); },
+    /* 파이어베이스의 한 곳을 실시간으로 듣는다 — 바뀔 때마다 cb(값). 번호를 넣은 학생만. 끊기면 다시 잇는다.
+         MKLOG.watch("/mk/share", function(v){ ... })  */
+    watch: function(path, cb){
+      if(!FIRE || !window.EventSource) return;
+      var es = null, timer = 0;
+      function get(){ token().then(function(t){ return fetch(dbUrl(path, t), {cache:"no-store"}); })
+        .then(function(r){ return r.ok ? r.json() : null; }).then(function(v){ try{ cb(v); }catch(e){} })["catch"](function(){}); }
+      function open(){
+        if(!NO){ clearTimeout(timer); timer = setTimeout(open, 3000); return; }
+        token().then(function(t){
+          es = new EventSource(dbUrl(path, t));
+          es.addEventListener("put", get); es.addEventListener("patch", get);
+          var again = function(){ if(es){ try{ es.close(); }catch(e){} es = null; } clearTimeout(timer); timer = setTimeout(open, 4000); };
+          es.addEventListener("auth_revoked", again); es.addEventListener("cancel", again);
+          es.onerror = function(){ if(es && es.readyState === 2) again(); };
+        })["catch"](function(){ clearTimeout(timer); timer = setTimeout(open, 8000); });
+      }
+      open();
+    },
     ask:  function(){ askNo(true); }        /* 콘텐츠 안에서 번호 바꾸기 창 띄우기 */
   };
 })();

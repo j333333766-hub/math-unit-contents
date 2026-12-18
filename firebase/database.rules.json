@@ -75,6 +75,20 @@
         ".write": "auth != null && auth.token.email === 'j333333766@gmail.com'"
       },
 
+      /* 📢 모두에게 보여 주기 (2026-12-18)
+         교사가 현황판에서 고른 학생 한 명의 화면 그림을 여기에 덮어쓴다. 그림판을 연 학생은 읽기만 한다.
+         수업을 시작·종료하면 교사 현황판이 지운다. */
+      "share": {
+        ".read":  "auth != null",
+        ".write": "auth != null && auth.token.email === 'j333333766@gmail.com' && auth.token.email_verified === true",
+        ".validate": "newData.hasChildren(['n','img'])",
+        "n":   { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 45" },
+        "img": { ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 90000" },
+        "on":  { ".validate": "newData.isNumber()" },
+        "st":  { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      },
+
       /* 📸 화면 모니터 (2026-11-05)
          학생 track.js 가 수업 중 5초마다(화면이 바뀌었을 때만) 콘텐츠 그림을 작은 JPEG 로 떠서
          /mk/snap/<수업시작ms>/<자기 익명 uid> 에 덮어쓴다. 최신 한 장만 남고, 교사가 수업을 닫으면 통째로 지운다.
