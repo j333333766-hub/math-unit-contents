@@ -818,7 +818,11 @@ async function callGo(){
   const go = {id: serverNow().toString(36) + Math.random().toString(36).slice(2, 6), href: contentHref(slug), name, t: serverTimestamp()};
   if(nums.length) go.to = nums;
   if($("goLock").checked) go.lock = true;
-  try{ $("goBtn").disabled = true; await set(ref(db, "mk/current/go"), go); }
+  try{
+    $("goBtn").disabled = true; await set(ref(db, "mk/current/go"), go);
+    /* 그림판을 부르면 📸 화면을 켜고 그림판만 모아 본다(학생 그림이 바로 보이게) */
+    if(slug === "00-drawing-board"){ SNAPOPT.page = slug; keepSnapOpt(); if(!SNAPMODE) setSnapMode(true); else if(DATA){ SNAPDOM = null; paint(); } }
+  }
   catch(err){ $("goNote").textContent = "보내지 못했습니다: " + (err && err.message ? err.message : err); }
   finally{ $("goBtn").disabled = false; }
 }

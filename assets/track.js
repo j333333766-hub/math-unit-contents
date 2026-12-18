@@ -425,9 +425,9 @@
     }
     snapPill.style.display = on ? "" : "none";
   }
-  function snapTick(){
+  function snapTick(force){
     paintSnapPill();
-    if(!FIRE || !NO || snapBusy || !visible() || document.querySelector(".mk-track-back")) return;
+    if(!FIRE || !NO || snapBusy || (!visible() && force !== true) || document.querySelector(".mk-track-back")) return;
     if(Date.now() - CUR_AT > CUR_MS){ pullCurrent(); return; }      /* 수업이 열렸는지 먼저 알아 둔다 */
     if(!CUR) return;
     var c = bigCanvas();
@@ -452,7 +452,7 @@
     if(sig === snapLast){ if(Date.now() - snapOkAt < 20000) return; }   /* 그대로면 보내지 않는다(표시만 20초마다 확인) */
     var meta = PAGE + "|" + tab + "|" + fb;
     /* 그림만 바뀌었고 그동안 학생 손길이 없으면(스스로 도는 3D 등) 20초에 한 번만 보낸다 */
-    if(sig !== snapLast && snapLast && meta === snapMeta && snapActAt < snapSentAt && Date.now() - snapSentAt < 20000) return;
+    if(force !== true && sig !== snapLast && snapLast && meta === snapMeta && snapActAt < snapSentAt && Date.now() - snapSentAt < 20000) return;
     var ms = CUR.ms;
     snapBusy = true;
     token().then(function(t){
@@ -460,7 +460,7 @@
       if(!uid) throw new Error("uid");
       if(sig === snapLast){ snapOkAt = Date.now(); return; }            /* 표시만 이어 간다 */
       return fetch(dbUrl("/mk/snap/" + ms + "/" + uid, t), {
-        method:"PUT", cache:"no-store", headers:{"Content-Type":"application/json"},
+        method:"PUT", cache:"no-store", headers:{"Content-Type":"application/json"}, keepalive: force === true && img.length < 60000,
         body:JSON.stringify({n:NO, p:PAGE.slice(0, 40), ti:String(document.title || "").slice(0, 58), tab:tab, fb:fb,
                              img:img, w:w, h:h, st:{".sv":"timestamp"}})
       }).then(function(r){
@@ -476,7 +476,8 @@
     });
     setTimeout(snapTick, 2500);
     setInterval(snapTick, SNAP_MS);
-    document.addEventListener("visibilitychange", function(){ if(visible()) setTimeout(snapTick, 600); });
+    /* 탭을 떠날 때(같은 컴퓨터에서 현황판으로 넘어갈 때 등) 마지막 그림을 한 번 더 보낸다 */
+    document.addEventListener("visibilitychange", function(){ if(visible()) setTimeout(snapTick, 600); else { snapBusy = false; snapTick(true); } });
   }
 
   /* ---------- 화면 구석의 번호 단추 ---------- */
